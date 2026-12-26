@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Decentralized Invoice Explorer</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-icon">DI</div>
+        <div>
+          <h1>Decentralized Invoice Explorer</h1>
+          <div class="brand-sub">Public Blockchain Invoice Ledger &amp; Block Explorer</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span class="node-pill" id="nodeUrlBadge">Node: loading...</span>
+        <button class="btn btn-success btn-sm" id="btnMineHeader" onclick="minePendingBlock()" disabled>
+          Mine Block (<span id="pendingCountHeader">0</span> Pending)
+        </button>
+        <button class="btn btn-dark btn-sm" onclick="syncConsensus()">Sync Consensus</button>
+        <button class="btn btn-dark btn-sm" onclick="loadBlockchain()">Refresh</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="globalAlert" class="alert"></div>
+
+    <!-- Stats Summary -->
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Total Blocks</div>
+        <div class="stat-value" id="statBlocks">0</div>
+        <div class="stat-sub">Termasuk Genesis Block</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Confirmed Invoices</div>
+        <div class="stat-value" id="statConfirmed">0</div>
+        <div class="stat-sub">Tercatat permanen di chain</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Pending Invoices</div>
+        <div class="stat-value" id="statPending">0</div>
+        <div class="stat-sub">Menunggu proses mining</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Total Nilai Invoice</div>
+        <div class="stat-value" id="statVolume" style="font-size: 20px;">Rp 0</div>
+        <div class="stat-sub">Confirmed + Pending</div>
+      </div>
+    </section>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="ledger" onclick="switchTab('ledger')">
+        Daftar Invoice Terbuka
+      </button>
+      <button class="tab-btn" data-tab="create" onclick="switchTab('create')">
+        + Tambah Invoice Baru
+      </button>
+      <button class="tab-btn" data-tab="explorer" onclick="switchTab('explorer')">
+        Cari / Block Explorer
+      </button>
+      <button class="tab-btn" data-tab="blocks" onclick="switchTab('blocks')">
+        Riwayat Blocks
+      </button>
+    </nav>
+
+    <!-- TAB 1: PUBLIC INVOICE LEDGER -->
+    <section id="tab-ledger" class="tab-panel active">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Public Invoice Ledger</h2>
+            <p class="card-desc">Semua invoice yang tersimpan di jaringan blockchain dapat dilihat secara terbuka oleh siapa saja.</p>
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button class="btn btn-primary btn-sm" onclick="switchTab('create')">+ Tambah Invoice</button>
+            <button class="btn btn-success btn-sm" id="btnMineLedger" onclick="minePendingBlock()" disabled>Mine Pending Invoices</button>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <input type="text" id="ledgerQuickSearch" placeholder="Filter cepat ID / Seller / Buyer..." oninput="renderLedger()" />
+          <select id="ledgerChainFilter" onchange="renderLedger()">
+            <option value="all">Semua Status Chain</option>
+            <option value="confirmed">Confirmed (Di Block)</option>
+            <option value="pending">Pending (Belum di-Mine)</option>
+          </select>
+          <select id="ledgerShippingFilter" onchange="renderLedger()">
+            <option value="all">Semua Shipping Status</option>
+            <option value="Created">Created</option>
+            <option value="Processing">Processing</option>
+            <option value="Shipped">Shipped</option>
+            <option value="Delivered">Delivered</option>
+            <option value="Cancelled">Cancelled</option>
+          </select>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Invoice ID</th>
+                <th>Seller</th>
+                <th>Buyer</th>
+                <th>Items</th>
+                <th>Total Price</th>
+                <th>Shipping Status</th>
+                <th>Blockchain</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="ledgerTableBody">
+              <tr>
+                <td colspan="8" class="empty-state">Memuat data blockchain...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: CREATE INVOICE -->
+    <section id="tab-create" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Input Invoice Baru</h2>
+            <p class="card-desc">Buat invoice baru lalu kirim ke jaringan blockchain (broadcast ke semua node terdaftar).</p>
+          </div>
+          <button class="btn btn-outline btn-sm" type="button" onclick="fillSampleInvoice()">Isi Contoh Data</button>
+        </div>
+
+        <div id="formAlert" class="alert"></div>
+
+        <form id="invoiceForm" onsubmit="handleSubmitInvoice(event, false)">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="inputInvoiceId">Invoice ID</label>
+              <div class="input-row">
+                <input type="text" id="inputInvoiceId" placeholder="Contoh: INV-2026-X99" required />
+                <button type="button" class="btn btn-outline btn-sm" onclick="generateInvoiceId()">Auto</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="inputShippingStatus">Shipping Status</label>
+              <select id="inputShippingStatus" onchange="updateJsonPreview()">
+                <option value="Created">Created</option>
+                <option value="Processing">Processing</option>
+                <option value="Shipped">Shipped</option>
+                <option value="Delivered">Delivered</option>
+                <option value="Cancelled">Cancelled</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="inputSeller">Seller (Nama Penjual)</label>
+              <input type="text" id="inputSeller" placeholder="Contoh: PT Semen Nusantara" required oninput="updateJsonPreview()" />
+            </div>
+
+            <div class="form-group">
+              <label for="inputBuyer">Buyer (Nama Pembeli)</label>
+              <input type="text" id="inputBuyer" placeholder="Contoh: CV Bangun Jaya" required oninput="updateJsonPreview()" />
+            </div>
+          </div>
+
+          <div class="items-section">
+            <div class="card-header" style="margin-bottom: 12px;">
+              <div>
+                <h3 class="card-title" style="font-size: 15px;">Daftar Barang (Items)</h3>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" onclick="addItemRow()">+ Tambah Item</button>
+            </div>
+
+            <div class="item-row item-row-header">
+              <div>Nama Item</div>
+              <div>Qty</div>
+              <div>Harga Satuan (Rp)</div>
+              <div style="text-align: right;">Subtotal</div>
+              <div></div>
+            </div>
+
+            <div id="itemsContainer"></div>
+          </div>
+
+          <div class="total-bar">
+            <div>
+              <div style="font-size: 13px; font-weight: 600; color: #1e40af;">Total Price (Otomatis dihitung dari items)</div>
+              <div style="font-size: 12px; color: #3b82f6;">Dikirim sebagai field <span class="mono">totalPrice</span> (number)</div>
+            </div>
+            <div class="total-amount" id="computedTotalDisplay">Rp 0</div>
+          </div>
+
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px;">
+            <button type="submit" class="btn btn-primary" id="btnSubmitBroadcast">
+              Kirim Invoice (Pending / Broadcast)
+            </button>
+            <button type="button" class="btn btn-success" id="btnSubmitAndMine" onclick="handleSubmitInvoice(event, true)">
+              Kirim &amp; Mine ke Block Langsung
+            </button>
+            <button type="button" class="btn btn-outline" onclick="resetInvoiceForm()">
+              Reset Form
+            </button>
+          </div>
+
+          <details>
+            <summary>Lihat Preview JSON Payload</summary>
+            <pre class="json-box" id="jsonPreview">{}</pre>
+          </details>
+        </form>
+      </div>
+    </section>
+
+    <!-- TAB 3: BLOCK & INVOICE EXPLORER -->
+    <section id="tab-explorer" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Invoice &amp; Block Explorer</h2>
+            <p class="card-desc">Cari invoice berdasarkan Invoice ID, nama Seller/Buyer, atau Block Hash.</p>
+          </div>
+        </div>
+
+        <form class="search-box" onsubmit="handleExplorerSearch(event)">
+          <input type="text" id="explorerSearchInput" placeholder="Masukkan Invoice ID, Nama Seller/Buyer, atau Block Hash..." required />
+          <select id="explorerSearchType">
+            <option value="invoice">Invoice ID</option>
+            <option value="party">Nama Seller / Buyer</option>
+            <option value="block">Block Hash</option>
+          </select>
+          <button type="submit" class="btn btn-primary">Search</button>
+        </form>
+
+        <div id="explorerResult">
+          <div class="empty-state">
+            Masukkan kata kunci di atas atau klik Invoice ID / Seller / Buyer / Block Hash dari tabel untuk melihat detail.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: BLOCKS HISTORY -->
+    <section id="tab-blocks" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Riwayat Blocks di Chain</h2>
+            <p class="card-desc">Seluruh block yang sudah di-mine beserta hash, nonce, dan jumlah invoice di dalamnya.</p>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Block #</th>
+                <th>Timestamp</th>
+                <th>Jumlah Invoice</th>
+                <th>Nonce</th>
+                <th>Block Hash</th>
+                <th>Previous Hash</th>
+              </tr>
+            </thead>
+            <tbody id="blocksTableBody">
+              <tr>
+                <td colspan="6" class="empty-state">Memuat blocks...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Invoice Detail Modal -->
+  <div class="modal-backdrop" id="detailModal" onclick="if(event.target === this) closeDetailModal()">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h3 class="card-title" id="modalTitle">Detail Invoice</h3>
+          <div class="card-desc" id="modalSubtitle"></div>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="closeDetailModal()">Tutup</button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <script src="/script.js"></script>
+</body>
+</html>
